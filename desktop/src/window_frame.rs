@@ -32,7 +32,11 @@ struct Building;
 
 impl Building {
     fn start() -> Option<Self> {
-        (!BUILDING_MAIN.swap(true, Ordering::AcqRel)).then_some(Self)
+        if BUILDING_MAIN.swap(true, Ordering::AcqRel) {
+            None
+        } else {
+            Some(Self)
+        }
     }
 }
 
@@ -540,7 +544,14 @@ pub fn set_profile_dirty(window: WebviewWindow, dirty: bool) -> Result<(), Strin
     if window.label() != MAIN {
         return Err("Only the main window edits the profile.".into());
     }
-    MainLifecycle::lock().profile_dirty = dirty;
+    let revealed = {
+        let mut lifecycle = MainLifecycle::lock();
+        lifecycle.profile_dirty = dirty;
+        lifecycle.revealed
+    };
+    if !dirty && revealed && !window.is_visible().unwrap_or(true) {
+        let _ = window.destroy();
+    }
     Ok(())
 }
 

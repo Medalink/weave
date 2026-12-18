@@ -76,11 +76,11 @@ fn system_ticks() -> u64 {
 }
 
 fn snapshot() -> Snapshot {
+    let taken = system_ticks();
     // SAFETY: CreateToolhelp32Snapshot returns a new handle the caller owns, or INVALID_HANDLE_VALUE.
     let snapshot = unsafe {
         HandleOrInvalid::from_raw_handle(CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0))
     };
-    let taken = system_ticks();
     let mut processes = Vec::new();
     let Ok(snapshot) = OwnedHandle::try_from(snapshot) else {
         return Snapshot { processes, taken };

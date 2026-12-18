@@ -25,6 +25,7 @@ const phases = {
   error: ["Error", "danger"],
 };
 let dirty = false;
+let reportedDirty = false;
 let active = false;
 let saving = false;
 let snapshot;
@@ -192,9 +193,13 @@ function render(state) {
 }
 
 function setDirty(next) {
-  if (dirty === next) return;
   dirty = next;
-  if (desktop) setProfileDirty(dirty).catch(error => message("notice", String(error)));
+  if (!desktop || reportedDirty === next) return;
+  reportedDirty = next;
+  setProfileDirty(next).catch(error => {
+    reportedDirty = null;
+    message("notice", String(error));
+  });
 }
 
 async function command(kind, fields = {}) {
