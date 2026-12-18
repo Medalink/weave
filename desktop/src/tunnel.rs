@@ -321,6 +321,7 @@ impl Pump<'_> {
             .map_err(|e| e.to_string())?;
         let mut buffer = Vec::with_capacity(32768);
         let mut report = start;
+        let mut reported = None;
         let mut probe_due = start;
         self.stream.conn.set_buffer_limit(Some(512 * 1024));
         while !stop.stopped() {
@@ -393,7 +394,8 @@ impl Pump<'_> {
             }
             self.flush()?;
             if now >= report {
-                self.settings.stats.sampled_ms = start.elapsed().as_millis() as u64;
+                let sampled_ms = start.elapsed().as_millis() as u64;
+                reported = Some(self.settings.stats.sample(sampled_ms, reported));
                 notify(&self.settings.stats);
                 report = now + Duration::from_secs(1);
             }

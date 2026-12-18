@@ -209,7 +209,9 @@ impl Supervisor {
             {
                 installing = reply.send(()).is_ok();
             }
-            let _ = self.app.emit_to("main", "vpn:state", &self.state);
+            if self.app.get_webview_window("main").is_some() {
+                let _ = self.app.emit_to("main", "vpn:state", &self.state);
+            }
             tray::refresh(&self.app, &self.state);
             if self.quitting && self.active.is_none() {
                 window_frame::save_now(&self.app);

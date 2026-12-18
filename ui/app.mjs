@@ -30,10 +30,6 @@ let saving = false;
 let snapshot;
 let lastLog = "";
 let lastRoutes = "";
-const MAX_POINTS = 45;
-const throughputHistory = [];
-const latencyHistory = [];
-let previousSample;
 let update;
 
 function message(id, text) {
@@ -51,11 +47,6 @@ function traffic(bytes) {
   if (bytes == null) return "—";
   const scale = Math.min(4, Math.floor(Math.log2(Math.max(bytes, 1)) / 10));
   return (bytes / 1024 ** scale).toFixed(scale ? 1 : 0) + " " + ["B", "KiB", "MiB", "GiB", "TiB"][scale];
-}
-
-function appendPoint(history, value) {
-  history.push(value);
-  if (history.length > MAX_POINTS) history.shift();
 }
 
 function plot(name, history) {
@@ -86,37 +77,29 @@ function metric(id, formatted) {
 }
 
 function renderTrends(stats) {
-  const prev = previousSample;
-  if (!stats && !prev) return;
-  if (!stats || !prev || prev.connected_since_epoch_secs !== stats.connected_since_epoch_secs) {
-    throughputHistory.length = 0;
-    latencyHistory.length = 0;
+  const throughput = stats?.throughput_history ?? [];
+  const latency = stats?.latency_history ?? [];
+  if (stats?.rx_rate_bps != null && stats.tx_rate_bps != null && throughput.length) {
+    metric("throughput-value", traffic(stats.rx_rate_bps + stats.tx_rate_bps) + "/s");
+    byId("throughput-split").textContent = `↓ ${traffic(stats.rx_rate_bps)}/s · ↑ ${traffic(stats.tx_rate_bps)}/s`;
+    byId("throughput-peak").textContent = traffic(Math.max(...throughput)) + "/s";
+  } else {
     byId("throughput-value").textContent = "—";
     byId("throughput-split").textContent = "Waiting for traffic";
     byId("throughput-peak").textContent = "—";
+  }
+  if (stats?.dpd_rtt_ms != null && latency.length) {
+    metric("latency-value", stats.dpd_rtt_ms + " ms");
+    const avg = latency.reduce((sum, value) => sum + value, 0) / latency.length;
+    byId("latency-split").textContent = `min ${Math.min(...latency)} · max ${Math.max(...latency)} ms`;
+    byId("latency-avg").textContent = Math.round(avg) + " ms";
+  } else {
     byId("latency-value").textContent = "—";
     byId("latency-split").textContent = "Waiting for probe";
     byId("latency-avg").textContent = "—";
-  } else {
-    if (stats.sampled_ms <= prev.sampled_ms) return;
-    const seconds = (stats.sampled_ms - prev.sampled_ms) / 1000;
-    const rxRate = Math.round((stats.bytes_received - prev.bytes_received) / seconds);
-    const txRate = Math.round((stats.bytes_sent - prev.bytes_sent) / seconds);
-    appendPoint(throughputHistory, rxRate + txRate);
-    metric("throughput-value", traffic(rxRate + txRate) + "/s");
-    byId("throughput-split").textContent = `↓ ${traffic(rxRate)}/s · ↑ ${traffic(txRate)}/s`;
-    byId("throughput-peak").textContent = traffic(Math.max(...throughputHistory)) + "/s";
   }
-  if (stats?.dpd_rtt_ms != null) {
-    appendPoint(latencyHistory, stats.dpd_rtt_ms);
-    metric("latency-value", stats.dpd_rtt_ms + " ms");
-    const avg = latencyHistory.reduce((sum, value) => sum + value, 0) / latencyHistory.length;
-    byId("latency-split").textContent = `min ${Math.min(...latencyHistory)} · max ${Math.max(...latencyHistory)} ms`;
-    byId("latency-avg").textContent = Math.round(avg) + " ms";
-  }
-  previousSample = stats;
-  plot("throughput", throughputHistory);
-  plot("latency", latencyHistory);
+  plot("throughput", throughput);
+  plot("latency", latency);
 }
 
 function renderSession(stats) {

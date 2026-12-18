@@ -1,6 +1,7 @@
 use crate::{
     model::{VpnPhase, VpnSnapshot, epoch},
     supervisor::{Control, SupervisorCmd},
+    window_frame::toggle_main,
 };
 use tauri::{
     App, AppHandle, Manager, Wry,
@@ -13,17 +14,6 @@ struct Items {
     auto: CheckMenuItem<Wry>,
     connect: MenuItem<Wry>,
     disconnect: MenuItem<Wry>,
-}
-fn toggle(app: &AppHandle) {
-    if let Some(view) = app.get_webview_window("main") {
-        if view.is_visible().unwrap_or_default() && !view.is_minimized().unwrap_or_default() {
-            let _ = view.hide();
-        } else {
-            let _ = view.unminimize();
-            let _ = view.show();
-            let _ = view.set_focus();
-        }
-    }
 }
 fn color(phase: &VpnPhase) -> [u8; 4] {
     match phase {
@@ -71,7 +61,7 @@ pub fn build(app: &App) -> tauri::Result<()> {
         .show_menu_on_left_click(false)
         .on_menu_event(|app, event| {
             let cmd = match event.id.as_ref() {
-                "show" => return toggle(app),
+                "show" => return toggle_main(app),
                 "connect" => SupervisorCmd::Connect,
                 "disconnect" => SupervisorCmd::Disconnect,
                 "auto" => SupervisorCmd::SetAutoReconnect {
@@ -91,7 +81,7 @@ pub fn build(app: &App) -> tauri::Result<()> {
                     ..
                 }
             ) {
-                toggle(tray.app_handle())
+                toggle_main(tray.app_handle())
             }
         })
         .build(app)?;

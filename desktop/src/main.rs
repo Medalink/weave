@@ -170,23 +170,24 @@ fn main() -> tauri::Result<()> {
         .setup(|app| {
             tray::build(app)?;
             app.manage(supervisor::start(app.handle())?);
-            window_frame::setup(app);
+            window_frame::init(app)?;
             Ok(())
         })
-        .on_window_event(|window, event| {
-            window_frame::on_window_event(window, event);
-            if window.label() == "main"
-                && let tauri::WindowEvent::CloseRequested { api, .. } = event
-            {
-                api.prevent_close();
-                let _ = window.hide();
-            }
-        })
+        .on_window_event(window_frame::on_window_event)
         .invoke_handler(tauri::generate_handler![
             vpn,
             check_update,
             install_update,
             runtime_stats::runtime_stats
         ])
-        .run(context)
+        .build(context)?
+        .run(|_app, event| {
+            if let tauri::RunEvent::ExitRequested {
+                api, code: None, ..
+            } = event
+            {
+                api.prevent_exit();
+            }
+        });
+    Ok(())
 }

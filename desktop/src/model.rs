@@ -1,5 +1,6 @@
 use serde::{Deserialize, Serialize};
 use std::{
+    collections::VecDeque,
     fs,
     io::{self, Write},
     path::Path,
@@ -143,6 +144,58 @@ pub struct TunnelTelemetry {
     pub packets_sent: u64,
     pub packets_received: u64,
     pub dpd_rtt_ms: Option<u64>,
+    pub rx_rate_bps: Option<u64>,
+    pub tx_rate_bps: Option<u64>,
+    pub throughput_history: VecDeque<u64>,
+    pub latency_history: VecDeque<u64>,
+}
+
+const TREND_POINTS: usize = 45;
+
+#[derive(Clone, Copy)]
+pub struct TrafficMark {
+    sampled_ms: u64,
+    bytes_sent: u64,
+    bytes_received: u64,
+}
+
+fn per_second(bytes: u64, elapsed_ms: u64) -> u64 {
+    bytes.saturating_mul(1000).saturating_add(elapsed_ms / 2) / elapsed_ms
+}
+
+fn push_trend(history: &mut VecDeque<u64>, value: u64) {
+    if history.len() == TREND_POINTS {
+        history.pop_front();
+    }
+    history.push_back(value);
+}
+
+impl TunnelTelemetry {
+    pub fn sample(&mut self, sampled_ms: u64, since: Option<TrafficMark>) -> TrafficMark {
+        self.sampled_ms = sampled_ms;
+        if let Some(since) = since
+            && let Some(elapsed_ms) = sampled_ms
+                .checked_sub(since.sampled_ms)
+                .filter(|&ms| ms > 0)
+        {
+            let rx = per_second(
+                self.bytes_received.saturating_sub(since.bytes_received),
+                elapsed_ms,
+            );
+            let tx = per_second(self.bytes_sent.saturating_sub(since.bytes_sent), elapsed_ms);
+            self.rx_rate_bps = Some(rx);
+            self.tx_rate_bps = Some(tx);
+            push_trend(&mut self.throughput_history, rx.saturating_add(tx));
+        }
+        if let Some(rtt) = self.dpd_rtt_ms {
+            push_trend(&mut self.latency_history, rtt);
+        }
+        TrafficMark {
+            sampled_ms,
+            bytes_sent: self.bytes_sent,
+            bytes_received: self.bytes_received,
+        }
+    }
 }
 
 #[derive(Clone, Serialize)]

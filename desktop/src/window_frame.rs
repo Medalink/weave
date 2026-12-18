@@ -1,13 +1,22 @@
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, mpsc};
 use std::thread;
 use std::time::Duration;
 
 use serde_json::{Value, json};
-use tauri::{AppHandle, Manager, Monitor, PhysicalPosition, PhysicalSize, Window, WindowEvent};
+use tauri::{
+    AppHandle, Manager, Monitor, PhysicalPosition, PhysicalSize, WebviewUrl, WebviewWindow,
+    WebviewWindowBuilder, Window, WindowEvent, webview::PageLoadEvent, window::Color,
+};
 
+const MAIN: &str = "main";
 const WRITE_INTERVAL: Duration = Duration::from_millis(400);
+const REVEAL_FALLBACK: Duration = Duration::from_millis(500);
+const INK_950: Color = Color(0x0a, 0x0a, 0x0b, 0xff);
+
+static BUILDING_MAIN: AtomicBool = AtomicBool::new(false);
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 struct Rect {
@@ -315,36 +324,115 @@ impl FrameState {
     }
 }
 
-pub fn setup(app: &tauri::App) {
-    let Some(webview) = app.get_webview_window("main") else {
-        return;
-    };
-    let window = webview.as_ref().window();
+pub fn init(app: &tauri::App) -> tauri::Result<()> {
     if let Ok(dir) = app.path().app_data_dir() {
         let path = dir.join("window-frame.json");
         let last_saved = WindowFrame::load(&path);
-        let areas = work_areas(&window);
-        let restored = match &last_saved {
-            Some(frame) => frame.fitted(&areas),
-            None => areas.first().and_then(|area| first_frame(&window, area)),
-        };
-        let latest = match restored {
-            Some(frame) if frame.place(&window).is_ok() => Some(frame),
-            _ => normal_frame(&window),
-        };
         app.manage(FrameKeeper::new(FrameState {
             path,
-            latest,
+            latest: None,
             last_saved,
         }));
     }
-    if !std::env::args().any(|arg| arg == "--hidden") {
-        let _ = window.show();
+    if std::env::args().any(|arg| arg == "--hidden") {
+        return Ok(());
+    }
+    open_main(app.handle())
+}
+
+pub fn toggle_main(app: &AppHandle) {
+    let open = app.get_webview_window(MAIN).is_some_and(|view| {
+        view.is_visible().unwrap_or_default() && !view.is_minimized().unwrap_or_default()
+    });
+    if open {
+        close_main(app);
+    } else {
+        let _ = open_main(app);
+    }
+}
+
+fn open_main(app: &AppHandle) -> tauri::Result<()> {
+    if let Some(view) = app.get_webview_window(MAIN) {
+        let _ = view.unminimize();
+        reveal(&view);
+        return Ok(());
+    }
+    if BUILDING_MAIN.swap(true, Ordering::AcqRel) {
+        return Ok(());
+    }
+    let built = build_main(app);
+    BUILDING_MAIN.store(false, Ordering::Release);
+    built
+}
+
+fn build_main(app: &AppHandle) -> tauri::Result<()> {
+    let revealed = Arc::new(AtomicBool::new(false));
+    let on_load = Arc::clone(&revealed);
+    let view = WebviewWindowBuilder::new(app, MAIN, WebviewUrl::App("index.html".into()))
+        .title("Weave")
+        .inner_size(640.0, 520.0)
+        .min_inner_size(460.0, 420.0)
+        .center()
+        .decorations(false)
+        .visible(false)
+        .background_color(INK_950)
+        .on_page_load(move |view, page| {
+            if matches!(page.event(), PageLoadEvent::Finished)
+                && !on_load.swap(true, Ordering::AcqRel)
+            {
+                reveal(&view);
+            }
+        })
+        .build()?;
+    restore_frame(&view);
+    thread::spawn(move || {
+        thread::sleep(REVEAL_FALLBACK);
+        if !revealed.swap(true, Ordering::AcqRel) {
+            reveal(&view);
+        }
+    });
+    Ok(())
+}
+
+fn restore_frame(view: &WebviewWindow) {
+    let window = view.as_ref().window();
+    let Some(keeper) = window.try_state::<FrameKeeper>() else {
+        return;
+    };
+    let known = {
+        let state = keeper.state.lock().unwrap_or_else(|e| e.into_inner());
+        state.latest.clone().or_else(|| state.last_saved.clone())
+    };
+    let areas = work_areas(&window);
+    let restored = match &known {
+        Some(frame) => frame.fitted(&areas),
+        None => areas.first().and_then(|area| first_frame(&window, area)),
+    };
+    let latest = match restored {
+        Some(frame) if frame.place(&window).is_ok() => Some(frame),
+        _ => normal_frame(&window),
+    };
+    keeper
+        .state
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .latest = latest;
+}
+
+fn reveal(view: &WebviewWindow) {
+    let _ = view.show();
+    let _ = view.set_focus();
+}
+
+fn close_main(app: &AppHandle) {
+    save_now(app);
+    if let Some(view) = app.get_webview_window(MAIN) {
+        let _ = view.destroy();
     }
 }
 
 pub fn on_window_event(window: &Window, event: &WindowEvent) {
-    if window.label() != "main" {
+    if window.label() != MAIN {
         return;
     }
     match event {
