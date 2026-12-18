@@ -1,0 +1,66 @@
+{
+  "kind": "app",
+  "name": "weave",
+  "title": "Weave",
+  "why": "Compact Signal desktop tray VPN for AnyConnect SAML with saved credentials, sparklines, and auto-reconnect",
+  "layout": "page",
+  "desktop": "tauri",
+  "sync": false,
+  "packages": {
+    "app-releases": {
+      "package": "@medalink/app-releases",
+      "version": "0.1.0",
+      "commit": "3c465d45bc775c651eb3b60a46929ac137f23e3a",
+      "files": {
+        "index.mjs": "539916828f92e813f7d49390a1c7c95fa85a1e2428ce39812b61be35751de9a5"
+      }
+    }
+  },
+  "approvals": {
+    "base64": "(Recommended) Approve Tauri starter crates (tauri, tauri-build, tauri-plugin-updater, base64, minisign-verify, semver, serde_json, sysinfo) plus serde and keyring (windows-native) for cisco-vpn",
+    "minisign-verify": "(Recommended) Approve Tauri starter crates (tauri, tauri-build, tauri-plugin-updater, base64, minisign-verify, semver, serde_json, sysinfo) plus serde and keyring (windows-native) for cisco-vpn",
+    "semver": "(Recommended) Approve Tauri starter crates (tauri, tauri-build, tauri-plugin-updater, base64, minisign-verify, semver, serde_json, sysinfo) plus serde and keyring (windows-native) for cisco-vpn",
+    "serde_json": "(Recommended) Approve Tauri starter crates (tauri, tauri-build, tauri-plugin-updater, base64, minisign-verify, semver, serde_json, sysinfo) plus serde and keyring (windows-native) for cisco-vpn",
+    "sysinfo": "(Recommended) Approve Tauri starter crates (tauri, tauri-build, tauri-plugin-updater, base64, minisign-verify, semver, serde_json, sysinfo) plus serde and keyring (windows-native) for cisco-vpn",
+    "tauri": "(Recommended) Approve Tauri starter crates (tauri, tauri-build, tauri-plugin-updater, base64, minisign-verify, semver, serde_json, sysinfo) plus serde and keyring (windows-native) for cisco-vpn",
+    "tauri-plugin-updater": "(Recommended) Approve Tauri starter crates (tauri, tauri-build, tauri-plugin-updater, base64, minisign-verify, semver, serde_json, sysinfo) plus serde and keyring (windows-native) for cisco-vpn",
+    "tauri-build": "(Recommended) Approve Tauri starter crates (tauri, tauri-build, tauri-plugin-updater, base64, minisign-verify, semver, serde_json, sysinfo) plus serde and keyring (windows-native) for cisco-vpn",
+    "serde": "(Recommended) Approve Tauri starter crates (tauri, tauri-build, tauri-plugin-updater, base64, minisign-verify, semver, serde_json, sysinfo) plus serde and keyring (windows-native) for cisco-vpn",
+    "keyring": "(Recommended) Approve Tauri starter crates (tauri, tauri-build, tauri-plugin-updater, base64, minisign-verify, semver, serde_json, sysinfo) plus serde and keyring (windows-native) for cisco-vpn",
+    "rustls": "(Recommended) Approve rustls, rustls-native-certs, wintun (with signed wintun.dll 0.14.1), and windows-sys for the standalone pure-Rust AnyConnect SAML + CSTP tunnel in cisco-vpn",
+    "rustls-native-certs": "(Recommended) Approve rustls, rustls-native-certs, wintun (with signed wintun.dll 0.14.1), and windows-sys for the standalone pure-Rust AnyConnect SAML + CSTP tunnel in cisco-vpn",
+    "wintun": "(Recommended) Approve rustls, rustls-native-certs, wintun (with signed wintun.dll 0.14.1), and windows-sys for the standalone pure-Rust AnyConnect SAML + CSTP tunnel in cisco-vpn",
+    "windows-sys": "(Recommended) Approve rustls, rustls-native-certs, wintun (with signed wintun.dll 0.14.1), and windows-sys for the standalone pure-Rust AnyConnect SAML + CSTP tunnel in cisco-vpn"
+  },
+  "signal": {
+    "tag": "v1.5.117",
+    "digest": "sha256:6138182fd3e2d1b1851c8b4982cb9dc5a3a462ad5e12d64534683679824fa0d8",
+    "files": {
+      "LICENSE": "81c53e2075e31182e934adddb240dc5131e11acc1f6c04de5ba9fdec5e5cfef8",
+      "signal.js": "1987e6db4b11fd60f33d761982dae64118c0546f46c2aa3a9916457dfc893af4",
+      "fonts/source-code-pro-600-italic.woff2": "ed7db29b0c19c4de107e63f8e7c481000b83cd4e47c2541224e83293c9672158",
+      "fonts/source-code-pro-600-latin.woff2": "0d1ec7219990cad29c487df2e1fc6651671fd5224daec191cae5f649824cb7bd",
+      "fonts/source-code-pro-400-symbols.woff2": "b73d2ebf86f16a64fa035b11e3a57b9b573ee124a4d1abd42c6fed7a032cc0c3",
+      "fonts/literata-latin-ext.woff2": "a0940640642a093555db84146dd52d9791825b896c8bfd31243df3cb288e00df",
+      "fonts/literata-latin.woff2": "d9b7679789c72b232e4983195f1380ef1676c0a7d462c3ac2b0e1d8634b0c2df",
+      "fonts/source-code-pro-500-latin-ext.woff2": "2c99302d9df77d668b368aedade71e23cddba2c7bf248f88afac488058136743",
+      "fonts/OFL-Geist.txt": "14a881d853933a59c8dc922843392e94d9a0ad249b1d63f02c80557b9b0453d8",
+      "fonts/source-code-pro-400-italic.woff2": "62cfd505807fcb0647885704753f297cb20fef708fbc2b4627fb36667fe78c71",
+      "fonts/source-code-pro-400-latin-ext.woff2": "1d42025d5d98f073bf0baba96fd5edb020ac8c9ed4d98b550f22ad80267ecaa3",
+      "fonts/OFL.txt": "1aa6bd8aa9e543368826b9defe4d82a1fdcae1d0ae0ea2749e1842fa453f601f",
+      "fonts/source-code-pro-400.woff2": "714eee29b70d191f5bf4b3a06b68f2c50522b1303d31c7d44dcefdcc5f9defd0",
+      "fonts/literata-italic-latin.woff2": "270ca72991c5a6b98467ec1ac9f289c7ffa2a614f306879d0028d6bb2f7a0918",
+      "fonts/geist-sans.woff2": "3626eba547294501c8a4d662c7d9ea3b49734409a4c5a1ccf12fa86429b1687e",
+      "fonts/source-code-pro-400-latin.woff2": "75aa8cacfd459d58d7c093f3ff0ab8745cc878dfc93c5d4cda052791aeace878",
+      "fonts/source-code-pro-600.woff2": "488b2806e8a76192c2ceef29b498ba01e46b697578b200ede1b5cad855c379ba",
+      "fonts/source-code-pro-500-latin.woff2": "8966fa3fbe70f63675bbededb8389023c07258bc46a831fd6d146cb062a5811f",
+      "fonts/leon-sans.woff2": "487685bb6df6bc573969d1b69836550148e79f50cbc80cd9060f06671f2a6039",
+      "fonts/OFL-Literata.txt": "0d9de9e1245e58b9041555a401e4f2638ddf4831f84422430f2bb22c2e08638b",
+      "fonts/source-code-pro-600-latin-ext.woff2": "5af950e1451cb5d96f65b0f88c86b2351c838a96dd9d1fe0c3b1e541ecc90690",
+      "fonts/literata-italic-latin-ext.woff2": "a09422aae71aae44440b8416b9128b75c8dff3ebfb4b7dc05d6ffacd1ff6ce2a",
+      "fonts/source-code-pro-600-symbols.woff2": "cebc741658b2f5414bf303f88a12818717694b528befb02e2bdad58f8e658f4c",
+      "fonts/OFL-LeonSans.txt": "c4ba68e73023d079714039c021dc9dd9022da81d106a700c2fb48528d78664ac",
+      "signal.css": "f58574f14074520cec5ba79fbc33929ed42e52fa8e300ce5bb50c11d43e78804"
+    }
+  }
+}

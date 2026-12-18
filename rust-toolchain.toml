@@ -1,0 +1,4 @@
+[toolchain]
+# Pinned so clippy's lint set only changes in a deliberate bump PR, never on `rustup update`.
+channel = "1.100.0"
+components = ["rustfmt", "clippy"]

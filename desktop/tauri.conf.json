@@ -1,0 +1,53 @@
+{
+  "productName": "Weave",
+  "identifier": "com.medalink.weave",
+  "version": "1.0.0-beta.1",
+  "build": {
+    "frontendDist": "../ui"
+  },
+  "app": {
+    "withGlobalTauri": true,
+    "windows": [
+      {
+        "label": "main",
+        "title": "Weave",
+        "width": 600,
+        "height": 520,
+        "center": true,
+        "minWidth": 460,
+        "minHeight": 420,
+        "decorations": false,
+        "visible": false
+      }
+    ],
+    "security": {
+      "csp": "default-src 'self'; script-src 'self'; img-src 'self' data:; font-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self' ipc: http://ipc.localhost https://ipc.localhost"
+    }
+  },
+  "plugins": {
+    "updater": {
+      "active": true,
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDdDQzFDRUZCNDZBOTkwQkQKUldTOWtLbEcrODdCZkhGNmxGVXRtZE03M3hJbms1b0RMTHZocUh5cEk2aGViYW9oOW9uRjBOelkK",
+      "endpoints": []
+    },
+    "fleet-updater": {
+      "feedBase": "https://github.com/Medalink/weave/releases",
+      "layout": "github"
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": [
+      "nsis"
+    ],
+    "createUpdaterArtifacts": true,
+    "icon": [
+      "icons/icon.ico",
+      "icons/icon.png"
+    ],
+    "resources": [
+      "resources/wintun.dll",
+      "resources/WINTUN-LICENSE.txt"
+    ]
+  }
+}

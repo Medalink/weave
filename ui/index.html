@@ -1,0 +1,191 @@
+<!doctype html>
+<html lang="en" data-theme="ink">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Weave</title>
+  <link rel="stylesheet" href="./signal/signal.css">
+  <script type="module" src="./app.mjs"></script>
+</head>
+<body>
+  <a class="sd-skip" href="#main">Skip to content</a>
+  <div class="sd-titlebar" style="position:sticky;top:0" data-tauri-drag-region role="region" aria-label="Window">
+    <div class="sd-titlebar-start">
+      <svg class="sd-titlebar-mark" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M1 4h4l3 11 2-7h4l2 7 3-11h4l-5 16h-4l-2-7-2 7H6z"/></svg>
+      <span class="sd-titlebar-brand"><b>Weave</b></span>
+    </div>
+    <div class="sd-titlebar-end">
+      <div class="sd-titlebar-telemetry" hidden data-sd-telemetry="runtime_stats">
+        <button class="sd-titlebar-telemetry-trigger" type="button" aria-describedby="runtime-telemetry">
+          <span class="sd-titlebar-metric">CPU <b data-sd-t="cpu">--</b></span>
+          <span class="sd-titlebar-metric">MEM <b data-sd-t="mem">--</b></span>
+          <span class="sd-titlebar-metric">FPS <b data-sd-t="fps">--</b></span>
+        </button>
+        <div class="sd-titlebar-telemetry-card" id="runtime-telemetry" popover="manual" role="tooltip">
+          <dl>
+            <dt>CPU</dt><dd data-sd-t="cpu">--</dd>
+            <dt>Resident Memory</dt><dd data-sd-t="resident">--</dd>
+            <dt>Virtual Memory</dt><dd data-sd-t="virtual">--</dd>
+            <dt>FPS Average</dt><dd data-sd-t="fpsAvg">--</dd>
+            <dt>FPS Low</dt><dd data-sd-t="fpsLow">--</dd>
+            <dt>Threads</dt><dd data-sd-t="threads">--</dd>
+            <dt>Uptime</dt><dd data-sd-t="uptime">--</dd>
+            <dt>Read I/O</dt><dd data-sd-t="read">--</dd>
+            <dt>Write I/O</dt><dd data-sd-t="write">--</dd>
+          </dl>
+        </div>
+      </div>
+      <div class="sd-window-controls" hidden>
+        <button type="button" data-sd-window="minimize" aria-label="Minimize">
+          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1 8h14"/></svg>
+        </button>
+        <button type="button" data-sd-window="maximize" aria-label="Maximize">
+          <svg class="sd-icon-maximize" viewBox="0 0 16 16" aria-hidden="true"><rect x="2" y="2" width="12" height="12"/></svg>
+          <svg class="sd-icon-restore" viewBox="0 0 16 16" aria-hidden="true"><path d="M5 5V1h10v10h-4M1 5h10v10H1z"/></svg>
+        </button>
+        <button type="button" data-sd-window="close" aria-label="Close">
+          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="m2 2 12 12M14 2 2 14"/></svg>
+        </button>
+      </div>
+    </div>
+  </div>
+  <main id="main" tabindex="-1" class="sd-page sd-stack" style="max-width:42rem;padding-block:16px;gap:16px">
+    <header class="sd-split">
+      <h1 id="title" class="sd-title">Weave</h1>
+      <span class="sd-badge" id="badge" data-tone="pending" role="status"><span class="sd-status" id="phase">Disconnected</span></span>
+    </header>
+    <div class="sd-split">
+      <strong id="gateway" style="overflow-wrap:anywhere">vpn.example.com</strong>
+      <div class="sd-cluster">
+        <label class="sd-check"><input id="auto_reconnect" type="checkbox" role="switch" checked>Auto-reconnect</label>
+        <button id="connect" disabled class="sd-btn sd-btn-primary" type="button">Connect</button>
+      </div>
+    </div>
+    <div class="sd-callout" id="elevation" data-tone="warning" hidden>
+      <div class="sd-split">
+        <p class="sd-callout-title">Wintun needs administrator access.</p>
+        <button type="button" class="sd-btn" id="relaunch">Relaunch as admin</button>
+      </div>
+    </div>
+    <p class="sd-callout" data-tone="warning" id="notice" role="status" style="overflow-wrap:anywhere" hidden></p>
+    <p class="sd-callout" id="banner" style="overflow-wrap:anywhere" hidden></p>
+    <div>
+      <div class="sd-tabs" role="tablist" aria-label="Views">
+        <button role="tab" aria-selected="true" aria-controls="session" id="tab-session">Session</button>
+        <button role="tab" aria-selected="false" aria-controls="settings" id="tab-settings" tabindex="-1">Settings</button>
+        <button role="tab" aria-selected="false" aria-controls="events" id="tab-activity" tabindex="-1">Activity</button>
+      </div>
+      <section class="sd-tabpanel sd-stack" role="tabpanel" id="session" aria-labelledby="tab-session" style="padding-block-start:12px;gap:12px">
+        <div class="sd-grid" style="grid-template-columns:repeat(2,minmax(0,1fr));--gap:12px">
+          <div class="sd-stat-box" style="padding:10px 14px">
+            <span class="sd-stat-label">Throughput</span>
+            <strong id="throughput">—</strong>
+            <span class="sd-spark" id="spark-throughput" role="img" data-tone="accent" data-min="0" data-values="" style="--w:100%;--h:28px" aria-label="Throughput trend"></span>
+          </div>
+          <div class="sd-stat-box" style="padding:10px 14px">
+            <span class="sd-stat-label">Latency</span>
+            <strong id="latency">—</strong>
+            <span class="sd-spark" id="spark-latency" role="img" data-tone="success" data-min="0" data-values="" style="--w:100%;--h:28px" aria-label="Latency trend"></span>
+          </div>
+        </div>
+        <div class="sd-grid" style="grid-template-columns:repeat(2,minmax(0,1fr));--gap:12px">
+          <div class="sd-stat-box" style="padding:10px 14px">
+            <span class="sd-stat-label">Uptime</span>
+            <strong id="uptime">—</strong>
+          </div>
+          <div class="sd-stat-box" style="padding:10px 14px">
+            <span class="sd-stat-label">Time remaining</span>
+            <strong id="remaining">—</strong>
+          </div>
+          <dl class="sd-kv sd-kv-plain">
+            <dt>Client IP</dt><dd id="client_ip">—</dd>
+            <dt>Transfer</dt><dd id="transfer">—</dd>
+          </dl>
+          <dl class="sd-kv sd-kv-plain">
+            <dt>Gateway IP</dt><dd id="gateway_ip">—</dd>
+            <dt>Secured routes</dt><dd><button id="routes-toggle" type="button" class="sd-btn sd-btn-sm" aria-expanded="false" aria-controls="routes" disabled>0 routes</button></dd>
+          </dl>
+        </div>
+        <ul id="routes" class="sd-stack" hidden></ul>
+      </section>
+      <section class="sd-tabpanel sd-stack" role="tabpanel" id="settings" aria-labelledby="tab-settings" hidden>
+        <form class="sd-card" id="profile" autocomplete="off">
+          <header class="sd-card-head sd-split">
+            <h2 class="sd-title">Profile &amp; credentials</h2>
+            <span id="saved" class="sd-badge" data-tone="success" hidden>Saved in Windows Credential Manager</span>
+          </header>
+          <div class="sd-card-body sd-stack">
+            <div class="sd-grid" style="--min:12rem">
+              <div class="sd-field"><label class="sd-field-label" for="host">Host</label><input type="text" id="host" placeholder="vpn.example.com" required maxlength="253" spellcheck="false"></div>
+              <div class="sd-field"><label class="sd-field-label" for="group">Group (optional)</label><input type="text" id="group" spellcheck="false"></div>
+              <div class="sd-field"><label class="sd-field-label" for="username">Username</label><input type="text" id="username" autocomplete="off" spellcheck="false"></div>
+              <div class="sd-field"><label class="sd-field-label" for="password">Password</label><input type="password" id="password" disabled autocomplete="new-password"></div>
+            </div>
+            <div class="sd-split">
+              <label class="sd-check"><input id="auto_fill_saml" type="checkbox" role="switch" checked>Auto-fill SAML login</label>
+              <label class="sd-check"><input id="prefer_ipv4" type="checkbox" role="switch" checked>Prefer IPv4</label>
+            </div>
+            <div class="sd-field"><label class="sd-field-label" for="login_origin">Trusted sign-in origin</label><input type="url" id="login_origin" value="https://login.microsoftonline.com" required spellcheck="false"></div>
+            <div class="sd-split"><label class="sd-field-label" for="silent_saml_timeout_secs">Show sign-in after (seconds)</label><select id="silent_saml_timeout_secs" required>
+              <option>4</option>
+              <option>5</option>
+              <option>6</option>
+              <option>7</option>
+              <option>8</option>
+              <option>9</option>
+              <option selected>10</option>
+              <option>11</option>
+              <option>12</option>
+              <option>13</option>
+              <option>14</option>
+              <option>15</option>
+              <option>16</option>
+              <option>17</option>
+              <option>18</option>
+              <option>19</option>
+              <option>20</option>
+              <option>21</option>
+              <option>22</option>
+              <option>23</option>
+              <option>24</option>
+              <option>25</option>
+              <option>26</option>
+              <option>27</option>
+              <option>28</option>
+              <option>29</option>
+              <option>30</option>
+            </select></div>
+            <div class="sd-cluster">
+              <button type="submit" class="sd-btn" id="save">Save profile</button>
+              <button type="button" class="sd-btn sd-btn-ghost" id="clear" disabled>Clear password</button>
+              <button type="button" class="sd-btn sd-btn-ghost" id="clear-cookies" disabled>Clear SAML cookies</button>
+            </div>
+            <p role="status" id="feedback" class="sd-muted" hidden></p>
+          </div>
+        </form>
+        <section class="sd-card" aria-labelledby="updates">
+          <header class="sd-card-head sd-split">
+            <h2 class="sd-title" id="updates">App &amp; updates</h2>
+            <button id="theme" type="button" class="sd-btn">Switch theme</button>
+          </header>
+          <div class="sd-card-body sd-stack">
+            <div class="sd-split">
+              <span>Version <span id="version">1.0.0-beta.1</span></span>
+              <button class="sd-btn" id="check" hidden type="button">Check for updates</button>
+            </div>
+            <p class="sd-muted" id="status" role="status" hidden></p>
+            <div class="sd-banner sd-update" data-tone="pending" id="offer" hidden>
+              <strong id="available"></strong>
+              <button type="button" class="sd-btn" id="apply">Install and restart</button>
+            </div>
+            <details><summary>Release notes</summary><p id="release-notes"></p></details>
+          </div>
+        </section>
+      </section>
+      <section class="sd-tabpanel" role="tabpanel" id="events" aria-labelledby="tab-activity" tabindex="0" hidden>
+        <div id="activity" class="sd-stack" style="overflow-wrap:anywhere;gap:8px"><p class="sd-muted">No activity yet.</p></div>
+      </section>
+    </div>
+  </main>
+</body>
+</html>
