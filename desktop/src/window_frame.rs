@@ -1,7 +1,7 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex, mpsc};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError, mpsc};
 use std::thread;
 use std::time::Duration;
 
@@ -14,6 +14,8 @@ use tauri::{
 const MAIN: &str = "main";
 const WRITE_INTERVAL: Duration = Duration::from_millis(400);
 const REVEAL_FALLBACK: Duration = Duration::from_millis(500);
+const BUILD_RETRIES: u32 = 5;
+const BUILD_RETRY_DELAY: Duration = Duration::from_millis(200);
 const INK_950: Color = Color(0x0a, 0x0a, 0x0b, 0xff);
 const LEAN_SOFTWARE_BROWSER_ARGS: &str = concat!(
     "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection",
@@ -24,6 +26,76 @@ const LEAN_SOFTWARE_BROWSER_ARGS: &str = concat!(
 );
 
 static BUILDING_MAIN: AtomicBool = AtomicBool::new(false);
+static MAIN_LIFECYCLE: Mutex<MainLifecycle> = Mutex::new(MainLifecycle::CLOSED);
+
+struct Building;
+
+impl Building {
+    fn start() -> Option<Self> {
+        (!BUILDING_MAIN.swap(true, Ordering::AcqRel)).then_some(Self)
+    }
+}
+
+impl Drop for Building {
+    fn drop(&mut self) {
+        BUILDING_MAIN.store(false, Ordering::Release);
+    }
+}
+
+enum Milestone {
+    Placed { maximize: bool },
+    Loaded,
+    TimedOut,
+}
+
+struct MainLifecycle {
+    generation: u64,
+    placed: bool,
+    loaded: bool,
+    revealed: bool,
+    pending_maximize: bool,
+    profile_dirty: bool,
+}
+
+impl MainLifecycle {
+    const CLOSED: Self = Self {
+        generation: 0,
+        placed: false,
+        loaded: false,
+        revealed: false,
+        pending_maximize: false,
+        profile_dirty: false,
+    };
+
+    fn lock() -> MutexGuard<'static, Self> {
+        MAIN_LIFECYCLE
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn restart(&mut self) -> u64 {
+        *self = Self {
+            generation: self.generation.wrapping_add(1),
+            ..Self::CLOSED
+        };
+        self.generation
+    }
+
+    fn advance(&mut self, generation: u64, milestone: Milestone) -> Option<bool> {
+        if generation != self.generation || self.revealed {
+            return None;
+        }
+        match milestone {
+            Milestone::Placed { maximize } => {
+                self.placed = true;
+                self.pending_maximize = maximize;
+            }
+            Milestone::Loaded | Milestone::TimedOut => self.loaded = true,
+        }
+        self.revealed = self.placed && self.loaded;
+        self.revealed.then_some(self.pending_maximize)
+    }
+}
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 struct Rect {
@@ -187,11 +259,7 @@ impl WindowFrame {
         window.set_size(PhysicalSize::new(
             rect.width.saturating_sub(inset_w),
             rect.height.saturating_sub(inset_h),
-        ))?;
-        if self.maximized {
-            window.maximize()?;
-        }
-        Ok(())
+        ))
     }
 }
 
@@ -331,7 +399,7 @@ impl FrameState {
     }
 }
 
-pub fn init(app: &tauri::App) -> tauri::Result<()> {
+pub fn init(app: &tauri::App) {
     if let Ok(dir) = app.path().app_data_dir() {
         let path = dir.join("window-frame.json");
         let last_saved = WindowFrame::load(&path);
@@ -341,41 +409,63 @@ pub fn init(app: &tauri::App) -> tauri::Result<()> {
             last_saved,
         }));
     }
-    if std::env::args().any(|arg| arg == "--hidden") {
-        return Ok(());
+    if !std::env::args().any(|arg| arg == "--hidden") {
+        let _ = open_main(app.handle());
     }
-    open_main(app.handle())
 }
 
 pub fn toggle_main(app: &AppHandle) {
-    let open = app.get_webview_window(MAIN).is_some_and(|view| {
-        view.is_visible().unwrap_or_default() && !view.is_minimized().unwrap_or_default()
-    });
-    if open {
-        close_main(app);
-    } else {
-        let _ = open_main(app);
+    match app.get_webview_window(MAIN) {
+        Some(view)
+            if view.is_visible().unwrap_or_default()
+                && !view.is_minimized().unwrap_or_default() =>
+        {
+            close_main(app, &view);
+        }
+        _ => {
+            let _ = open_main(app);
+        }
     }
 }
 
 fn open_main(app: &AppHandle) -> tauri::Result<()> {
     if let Some(view) = app.get_webview_window(MAIN) {
-        let _ = view.unminimize();
-        reveal(&view);
+        let revealed = MainLifecycle::lock().revealed;
+        if revealed {
+            let _ = view.unminimize();
+            reveal(&view, false);
+        }
         return Ok(());
     }
-    if BUILDING_MAIN.swap(true, Ordering::AcqRel) {
+    let Some(_building) = Building::start() else {
         return Ok(());
-    }
-    let built = build_main(app);
-    BUILDING_MAIN.store(false, Ordering::Release);
-    built
+    };
+    let mut retries = BUILD_RETRIES;
+    let (generation, view) = loop {
+        let generation = MainLifecycle::lock().restart();
+        match build_main(app, generation) {
+            Ok(view) => break (generation, view),
+            Err(error) if retries == 0 || app.get_webview_window(MAIN).is_some() => {
+                return Err(error);
+            }
+            Err(_) => {
+                retries -= 1;
+                thread::sleep(BUILD_RETRY_DELAY);
+            }
+        }
+    };
+    let maximize = restore_frame(&view);
+    advance_main(app, generation, Milestone::Placed { maximize });
+    let app = app.clone();
+    thread::spawn(move || {
+        thread::sleep(REVEAL_FALLBACK);
+        advance_main(&app, generation, Milestone::TimedOut);
+    });
+    Ok(())
 }
 
-fn build_main(app: &AppHandle) -> tauri::Result<()> {
-    let revealed = Arc::new(AtomicBool::new(false));
-    let on_load = Arc::clone(&revealed);
-    let view = WebviewWindowBuilder::new(app, MAIN, WebviewUrl::App("index.html".into()))
+fn build_main(app: &AppHandle, generation: u64) -> tauri::Result<WebviewWindow> {
+    WebviewWindowBuilder::new(app, MAIN, WebviewUrl::App("index.html".into()))
         .title("Weave")
         .inner_size(640.0, 520.0)
         .min_inner_size(460.0, 420.0)
@@ -385,27 +475,26 @@ fn build_main(app: &AppHandle) -> tauri::Result<()> {
         .background_color(INK_950)
         .additional_browser_args(LEAN_SOFTWARE_BROWSER_ARGS)
         .on_page_load(move |view, page| {
-            if matches!(page.event(), PageLoadEvent::Finished)
-                && !on_load.swap(true, Ordering::AcqRel)
-            {
-                reveal(&view);
+            if matches!(page.event(), PageLoadEvent::Finished) {
+                advance_main(view.app_handle(), generation, Milestone::Loaded);
             }
         })
-        .build()?;
-    restore_frame(&view);
-    thread::spawn(move || {
-        thread::sleep(REVEAL_FALLBACK);
-        if !revealed.swap(true, Ordering::AcqRel) {
-            reveal(&view);
-        }
-    });
-    Ok(())
+        .build()
 }
 
-fn restore_frame(view: &WebviewWindow) {
+fn advance_main(app: &AppHandle, generation: u64, milestone: Milestone) {
+    let maximize = MainLifecycle::lock().advance(generation, milestone);
+    if let Some(maximize) = maximize
+        && let Some(view) = app.get_webview_window(MAIN)
+    {
+        reveal(&view, maximize);
+    }
+}
+
+fn restore_frame(view: &WebviewWindow) -> bool {
     let window = view.as_ref().window();
     let Some(keeper) = window.try_state::<FrameKeeper>() else {
-        return;
+        return false;
     };
     let known = {
         let state = keeper.state.lock().unwrap_or_else(|e| e.into_inner());
@@ -416,27 +505,43 @@ fn restore_frame(view: &WebviewWindow) {
         Some(frame) => frame.fitted(&areas),
         None => areas.first().and_then(|area| first_frame(&window, area)),
     };
-    let latest = match restored {
-        Some(frame) if frame.place(&window).is_ok() => Some(frame),
-        _ => normal_frame(&window),
+    let (maximize, latest) = match restored {
+        Some(frame) if frame.place(&window).is_ok() => (frame.maximized, Some(frame)),
+        _ => (false, normal_frame(&window)),
     };
     keeper
         .state
         .lock()
         .unwrap_or_else(|e| e.into_inner())
         .latest = latest;
+    maximize
 }
 
-fn reveal(view: &WebviewWindow) {
+fn reveal(view: &WebviewWindow, maximize: bool) {
     let _ = view.show();
+    if maximize {
+        let _ = view.maximize();
+    }
     let _ = view.set_focus();
 }
 
-fn close_main(app: &AppHandle) {
+fn close_main(app: &AppHandle, view: &WebviewWindow) {
     save_now(app);
-    if let Some(view) = app.get_webview_window(MAIN) {
-        let _ = view.destroy();
+    let keep_profile_edits = MainLifecycle::lock().profile_dirty;
+    let _ = if keep_profile_edits {
+        view.hide()
+    } else {
+        view.destroy()
+    };
+}
+
+#[tauri::command]
+pub fn set_profile_dirty(window: WebviewWindow, dirty: bool) -> Result<(), String> {
+    if window.label() != MAIN {
+        return Err("Only the main window edits the profile.".into());
     }
+    MainLifecycle::lock().profile_dirty = dirty;
+    Ok(())
 }
 
 pub fn on_window_event(window: &Window, event: &WindowEvent) {
@@ -444,11 +549,22 @@ pub fn on_window_event(window: &Window, event: &WindowEvent) {
         return;
     }
     match event {
-        WindowEvent::CloseRequested { .. } | WindowEvent::Destroyed => {
-            save_now(window.app_handle())
+        WindowEvent::CloseRequested { api, .. } => {
+            save_now(window.app_handle());
+            let keep_profile_edits = MainLifecycle::lock().profile_dirty;
+            if keep_profile_edits {
+                api.prevent_close();
+                let _ = window.hide();
+            }
+        }
+        WindowEvent::Destroyed => {
+            MainLifecycle::lock().restart();
+            save_now(window.app_handle());
         }
         WindowEvent::Moved(_) | WindowEvent::Resized(_) => {
-            if let Some(keeper) = window.try_state::<FrameKeeper>()
+            let revealed = MainLifecycle::lock().revealed;
+            if revealed
+                && let Some(keeper) = window.try_state::<FrameKeeper>()
                 && let Some(placement) = Placement::capture(window)
             {
                 keeper

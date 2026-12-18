@@ -170,7 +170,7 @@ fn main() -> tauri::Result<()> {
         .setup(|app| {
             tray::build(app)?;
             app.manage(supervisor::start(app.handle())?);
-            window_frame::init(app)?;
+            window_frame::init(app);
             Ok(())
         })
         .on_window_event(window_frame::on_window_event)
@@ -178,7 +178,8 @@ fn main() -> tauri::Result<()> {
             vpn,
             check_update,
             install_update,
-            runtime_stats::runtime_stats
+            runtime_stats::runtime_stats,
+            window_frame::set_profile_dirty
         ])
         .build(context)?
         .run(|_app, event| {

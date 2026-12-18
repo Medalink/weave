@@ -21,7 +21,7 @@ use windows_sys::Win32::{
         ProcessStatus::{
             GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS_EX, PROCESS_MEMORY_COUNTERS_EX2,
         },
-        SystemInformation::GetSystemTimeAsFileTime,
+        SystemInformation::GetSystemTimePreciseAsFileTime,
         Threading::{
             GetProcessIoCounters, GetProcessTimes, IO_COUNTERS, OpenProcess,
             PROCESS_QUERY_LIMITED_INFORMATION,
@@ -51,6 +51,11 @@ struct ProcessEntry {
     threads: u32,
 }
 
+struct Snapshot {
+    processes: Vec<ProcessEntry>,
+    taken: u64,
+}
+
 struct Member {
     pid: u32,
     handle: OwnedHandle,
@@ -66,19 +71,20 @@ fn ticks(time: FILETIME) -> u64 {
 fn system_ticks() -> u64 {
     let mut now = NO_TIME;
     // SAFETY: The pointer refers to a writable FILETIME.
-    unsafe { GetSystemTimeAsFileTime(&mut now) };
+    unsafe { GetSystemTimePreciseAsFileTime(&mut now) };
     ticks(now)
 }
 
-fn processes() -> Vec<ProcessEntry> {
+fn snapshot() -> Snapshot {
     // SAFETY: CreateToolhelp32Snapshot returns a new handle the caller owns, or INVALID_HANDLE_VALUE.
     let snapshot = unsafe {
         HandleOrInvalid::from_raw_handle(CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0))
     };
-    let Ok(snapshot) = OwnedHandle::try_from(snapshot) else {
-        return Vec::new();
-    };
+    let taken = system_ticks();
     let mut processes = Vec::new();
+    let Ok(snapshot) = OwnedHandle::try_from(snapshot) else {
+        return Snapshot { processes, taken };
+    };
     // SAFETY: PROCESSENTRY32W is plain data, dwSize is set before the first call, and the snapshot stays open.
     unsafe {
         let mut entry: PROCESSENTRY32W = zeroed();
@@ -93,7 +99,7 @@ fn processes() -> Vec<ProcessEntry> {
             more = Process32NextW(snapshot.as_raw_handle(), &mut entry) != 0;
         }
     }
-    processes
+    Snapshot { processes, taken }
 }
 
 impl Member {
@@ -173,7 +179,7 @@ impl Member {
 }
 
 fn process_tree(root: u32) -> Vec<Member> {
-    let processes = processes();
+    let Snapshot { processes, taken } = snapshot();
     let Some(root) = processes
         .iter()
         .find(|entry| entry.pid == root)
@@ -190,7 +196,7 @@ fn process_tree(root: u32) -> Vec<Member> {
                 continue;
             }
             if let Some(child) = Member::open(entry)
-                && child.created >= parent_created
+                && (parent_created..=taken).contains(&child.created)
             {
                 tree.push(child);
             }

@@ -15,6 +15,10 @@ export async function send(cmd) {
   return window.__TAURI__.core.invoke("vpn", { cmd });
 }
 
+export function setProfileDirty(dirty) {
+  return window.__TAURI__.core.invoke("set_profile_dirty", { dirty });
+}
+
 export function subscribe(render) {
   return window.__TAURI__.event.listen("vpn:state", event => render(event.payload));
 }

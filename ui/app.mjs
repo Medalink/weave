@@ -1,6 +1,6 @@
 import { fetchRelease } from "./packages/app-releases/index.mjs";
 import { init, selectTab, setTheme } from "./signal/signal.js";
-import { desktopUpdate, send, subscribe } from "./desktop.mjs";
+import { desktopUpdate, send, setProfileDirty, subscribe } from "./desktop.mjs";
 
 const byId = id => document.getElementById(id);
 const desktop = Boolean(window.__TAURI__);
@@ -191,6 +191,12 @@ function render(state) {
   byId("apply").disabled = active || paused;
 }
 
+function setDirty(next) {
+  if (dirty === next) return;
+  dirty = next;
+  if (desktop) setProfileDirty(dirty).catch(error => message("notice", String(error)));
+}
+
 async function command(kind, fields = {}) {
   try {
     await send({ kind, ...fields });
@@ -207,7 +213,7 @@ async function profileCommand(kind, fields = {}) {
     const feedback = await send({ kind, ...fields });
     if (kind === "save_profile") {
       byId("password").value = "";
-      dirty = false;
+      setDirty(false);
     }
     message("feedback", feedback);
   } catch (error) {
@@ -231,7 +237,7 @@ byId("auto_reconnect").addEventListener("change", event => {
   if (desktop) command("set_auto_reconnect", { enabled: event.target.checked });
 });
 form.addEventListener("input", () => {
-  dirty = true;
+  setDirty(true);
   action.disabled = !active;
   byId("clear").disabled = true;
   message("feedback", "Save your changes before connecting.");
