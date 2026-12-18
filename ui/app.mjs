@@ -35,6 +35,8 @@ const throughputHistory = [];
 const latencyHistory = [];
 let previousSample;
 let update;
+let checking = false;
+let installing = false;
 
 function message(id, text) {
   byId(id).textContent = text ?? "";
@@ -204,8 +206,12 @@ function render(state) {
   byId("saved").hidden = !state.has_saved_password;
   byId("password").placeholder = state.has_saved_password ? "Leave blank to keep" : "";
   byId("clear").disabled = saving || active || paused || dirty || !state.has_saved_password;
-  byId("check").disabled = active || paused;
-  byId("apply").disabled = active || paused;
+  syncUpdateButtons();
+}
+
+function syncUpdateButtons() {
+  byId("check").disabled = checking || installing;
+  byId("apply").disabled = checking || installing || !update;
 }
 
 async function command(kind, fields = {}) {
@@ -267,6 +273,9 @@ for (const [id, kind] of [["clear", "clear_password"], ["clear-cookies", "clear_
 }
 
 byId("check").addEventListener("click", async () => {
+  if (checking || installing) return;
+  checking = true;
+  syncUpdateButtons();
   try {
     byId("offer").hidden = true;
     message("status", "Checking for updates…");
@@ -275,12 +284,27 @@ byId("check").addEventListener("click", async () => {
     if (update) byId("available").textContent = update.version + " available";
     message("status", update ? "" : "Up to date.");
   } catch (error) {
+    update = null;
     message("status", String(error));
+  } finally {
+    checking = false;
+    syncUpdateButtons();
   }
 });
 byId("apply").addEventListener("click", async () => {
-  if (!update || active) return;
-  try { await update.apply(); } catch (error) { message("status", String(error)); }
+  if (!update || checking || installing) return;
+  installing = true;
+  syncUpdateButtons();
+  message("status", "Downloading and installing update…");
+  try {
+    await update.apply();
+  } catch (error) {
+    installing = false;
+    update = null;
+    byId("offer").hidden = true;
+    message("status", String(error));
+    syncUpdateButtons();
+  }
 });
 
 if (desktop) {
