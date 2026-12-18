@@ -1,7 +1,7 @@
 {
   "productName": "Weave",
   "identifier": "com.medalink.weave",
-  "version": "1.0.0-beta.1",
+  "version": "1.0.0-beta.2",
   "build": {
     "frontendDist": "../ui"
   },
@@ -11,7 +11,7 @@
       {
         "label": "main",
         "title": "Weave",
-        "width": 600,
+        "width": 640,
         "height": 520,
         "center": true,
         "minWidth": 460,

@@ -1,5 +1,5 @@
 import { fetchRelease } from "./packages/app-releases/index.mjs";
-import { init, setTheme } from "./signal/signal.js";
+import { init, selectTab, setTheme } from "./signal/signal.js";
 import { desktopUpdate, send, subscribe } from "./desktop.mjs";
 
 const byId = id => document.getElementById(id);
@@ -10,6 +10,8 @@ byId("check").hidden = !desktop;
 init();
 const form = byId("profile");
 const action = byId("connect");
+const disconnect = byId("disconnect");
+const nocTab = byId("tab-noc");
 const textFields = ["host", "group", "username", "login_origin"];
 const switches = ["auto_reconnect", "auto_fill_saml", "prefer_ipv4"];
 const timeout = "silent_saml_timeout_secs";
@@ -56,25 +58,65 @@ function appendPoint(history, value) {
   if (history.length > MAX_POINTS) history.shift();
 }
 
+function plot(name, history) {
+  const dot = byId(name + "-dot");
+  dot.toggleAttribute("hidden", !history.length);
+  const min = Math.min(...history);
+  const max = Math.max(...history);
+  const points = history.map((value, index) => {
+    const x = history.length === 1 ? 240 : 240 * index / (history.length - 1);
+    const y = max === min ? 48 : 65 - 34 * (value - min) / (max - min);
+    return [x.toFixed(2), y.toFixed(2)];
+  });
+  if (points.length) {
+    const [x, y] = points.at(-1);
+    dot.setAttribute("cx", x);
+    dot.setAttribute("cy", y);
+  }
+  const line = points.length > 1 ? points.join(" ") : "";
+  byId(name + "-line").setAttribute("points", line);
+  byId(name + "-area").setAttribute("points", line ? `0,68 ${line} 240,68` : "");
+}
+
+function metric(id, formatted) {
+  const [number, unit] = formatted.split(" ");
+  const suffix = document.createElement("small");
+  suffix.textContent = " " + unit;
+  byId(id).replaceChildren(number, suffix);
+}
+
 function renderTrends(stats) {
   const prev = previousSample;
-  const throughput = byId("throughput");
-  if (!stats || prev?.connected_since_epoch_secs !== stats.connected_since_epoch_secs) {
+  if (!stats && !prev) return;
+  if (!stats || !prev || prev.connected_since_epoch_secs !== stats.connected_since_epoch_secs) {
     throughputHistory.length = 0;
     latencyHistory.length = 0;
-    throughput.textContent = "—";
+    byId("throughput-value").textContent = "—";
+    byId("throughput-split").textContent = "Waiting for traffic";
+    byId("throughput-peak").textContent = "—";
+    byId("latency-value").textContent = "—";
+    byId("latency-split").textContent = "Waiting for probe";
+    byId("latency-avg").textContent = "—";
   } else {
     if (stats.sampled_ms <= prev.sampled_ms) return;
     const seconds = (stats.sampled_ms - prev.sampled_ms) / 1000;
     const rxRate = Math.round((stats.bytes_received - prev.bytes_received) / seconds);
     const txRate = Math.round((stats.bytes_sent - prev.bytes_sent) / seconds);
     appendPoint(throughputHistory, rxRate + txRate);
-    throughput.textContent = `↓ ${traffic(rxRate)}/s · ↑ ${traffic(txRate)}/s`;
+    metric("throughput-value", traffic(rxRate + txRate) + "/s");
+    byId("throughput-split").textContent = `↓ ${traffic(rxRate)}/s · ↑ ${traffic(txRate)}/s`;
+    byId("throughput-peak").textContent = traffic(Math.max(...throughputHistory)) + "/s";
   }
-  if (stats?.dpd_rtt_ms != null) appendPoint(latencyHistory, stats.dpd_rtt_ms);
+  if (stats?.dpd_rtt_ms != null) {
+    appendPoint(latencyHistory, stats.dpd_rtt_ms);
+    metric("latency-value", stats.dpd_rtt_ms + " ms");
+    const avg = latencyHistory.reduce((sum, value) => sum + value, 0) / latencyHistory.length;
+    byId("latency-split").textContent = `min ${Math.min(...latencyHistory)} · max ${Math.max(...latencyHistory)} ms`;
+    byId("latency-avg").textContent = Math.round(avg) + " ms";
+  }
   previousSample = stats;
-  byId("spark-throughput").dataset.values = throughputHistory.join(",");
-  byId("spark-latency").dataset.values = latencyHistory.join(",");
+  plot("throughput", throughputHistory);
+  plot("latency", latencyHistory);
 }
 
 function renderSession(stats) {
@@ -84,9 +126,8 @@ function renderSession(stats) {
   byId("remaining").textContent = duration(remaining);
   byId("client_ip").textContent = stats?.client_ipv4 ?? "—";
   byId("gateway_ip").textContent = stats?.server_ipv4 || "—";
-  byId("latency").textContent = stats?.dpd_rtt_ms == null ? "—" : stats.dpd_rtt_ms + " ms";
   renderTrends(stats);
-  byId("transfer").textContent = stats ? `↑ ${traffic(stats.bytes_sent)} · ↓ ${traffic(stats.bytes_received)}` : "—";
+  byId("transfer").textContent = stats ? `↑ ${traffic(stats.bytes_sent)} ↓ ${traffic(stats.bytes_received)}` : "—";
   const routes = stats?.split_include ?? [];
   const key = routes.join(",");
   if (lastRoutes === key) return;
@@ -124,27 +165,41 @@ function renderLog(entries) {
 }
 
 function render(state) {
+  const wasConnected = snapshot?.phase.kind === "connected";
   snapshot = state;
   const { phase, config } = state;
   const [label, tone] = phases[phase.kind];
+  const connected = phase.kind === "connected";
   const paused = phase.kind === "paused";
   active = !["disconnected", "error", "paused"].includes(phase.kind);
   byId("phase").textContent = phase.kind === "reconnecting" ? `Reconnecting in ${phase.next_retry_secs}s` : label;
   byId("badge").dataset.tone = tone;
-  byId("gateway").textContent = config.host || "vpn.example.com";
+  const gateway = config.host || "vpn.example.com";
+  byId("gateway").textContent = gateway;
+  byId("noc-gateway").textContent = gateway;
+  byId("idle-bar").hidden = connected;
+  byId("noc-meta").hidden = !connected;
+  nocTab.hidden = !connected;
+  nocTab.disabled = !connected;
+  if (connected && !wasConnected) selectTab(nocTab);
+  if (!connected && wasConnected && nocTab.ariaSelected === "true") selectTab(byId("tab-settings"));
   byId("auto_reconnect").checked = config.auto_reconnect;
   byId("elevation").hidden = state.is_elevated;
-  action.textContent = active ? "Disconnect" : paused ? "Disconnecting…" : "Connect";
+  action.textContent = active ? "Cancel" : "Connect";
+  action.classList.toggle("sd-btn-primary", !active);
+  disconnect.hidden = !connected && !paused;
+  disconnect.textContent = paused ? "Disconnecting…" : "Disconnect";
+  disconnect.disabled = paused || saving;
   message("notice", !state.wintun_ready ? "Wintun is unavailable." : phase.message || phase.reason || phase.stage ||
-    (!config.host && "Configure your VPN gateway in Settings first."));
+    (!config.host ? "Configure your VPN gateway in Settings first." : ""));
   message("banner", state.banner);
-  renderSession(phase.kind === "connected" ? state.telemetry : null);
+  renderSession(connected ? state.telemetry : null);
   renderLog(state.recent_events);
   if (!dirty) {
     for (const key of [...textFields, timeout]) byId(key).value = config[key];
     for (const key of switches) byId(key).checked = config[key];
   }
-  action.disabled = saving || paused || (!active && (dirty || !state.is_elevated || !state.wintun_ready));
+  action.disabled = saving || paused || (!active && (dirty || !config.host || !state.is_elevated || !state.wintun_ready));
   for (const field of form.elements) field.disabled = saving || active || paused;
   byId("saved").hidden = !state.has_saved_password;
   byId("password").placeholder = state.has_saved_password ? "Leave blank to keep" : "";
@@ -186,6 +241,7 @@ byId("routes-toggle").addEventListener("click", event => {
   list.hidden = !list.hidden;
   event.currentTarget.setAttribute("aria-expanded", String(!list.hidden));
 });
+disconnect.addEventListener("click", () => command("disconnect"));
 action.addEventListener("click", () => command(active ? "disconnect" : "connect"));
 byId("relaunch").addEventListener("click", () => command("relaunch"));
 byId("auto_reconnect").addEventListener("change", event => {
@@ -230,7 +286,6 @@ byId("apply").addEventListener("click", async () => {
 if (desktop) {
   subscribe(render).then(() => command("snapshot")).catch(error => message("notice", String(error)));
 } else {
-  action.disabled = false;
   byId("auto_reconnect").disabled = true;
 }
 

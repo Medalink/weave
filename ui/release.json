@@ -1,8 +1,15 @@
 {
   "app": "weave",
-  "version": "1.0.0-beta.1",
+  "version": "1.0.0-beta.2",
   "notes": [
-    "Standalone AnyConnect SAML and CSTP tunnel with encrypted credential storage, automatic startup and drop reconnect, live sparkline telemetry, and signed updates."
+    "Remove redundant heading and morph into Signal NOC mode when connected with a top-bar Disconnect action."
   ],
-  "history": []
+  "history": [
+    {
+      "version": "1.0.0-beta.1",
+      "notes": [
+        "Standalone AnyConnect SAML and CSTP tunnel with encrypted credential storage, automatic startup and drop reconnect, live sparkline telemetry, and signed updates."
+      ]
+    }
+  ]
 }

@@ -211,7 +211,7 @@ fn first_frame(window: &Window, primary: &MonitorHint) -> Option<WindowFrame> {
     let rect = initial.unwrap_or(Rect {
         x: 0,
         y: 0,
-        width: 600,
+        width: 640,
         height: 520,
     });
     if initial == Some(rect.fit(primary, false)) {

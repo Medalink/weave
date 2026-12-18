@@ -1,6 +1,6 @@
 # Weave
 
-Weave is a Windows x64 tray client for AnyConnect gateways that support SAML single sign-on and CSTP over TLS. It carries IPv4 traffic through Wintun. IPv6 traffic stays outside the tunnel.
+Weave is a Windows x64 tray client for AnyConnect gateways that support SAML single sign-on and CSTP over TLS. Split tunnels carry IPv4 traffic for the selected routes through Wintun. In full-tunnel mode, Weave also tries to block IPv6 traffic with routes for `::/1` and `8000::/1` to prevent leaks.
 
 ## Connect
 
@@ -9,7 +9,7 @@ Weave is a Windows x64 tray client for AnyConnect gateways that support SAML sin
 3. Select **Save profile**. If prompted, select **Relaunch as admin** so Weave can configure the adapter, routes and DNS.
 4. Select **Connect** if the connection has not already started. Complete any prompts in the sign-in window.
 
-With **Auto-reconnect** on, opening Weave as administrator starts a saved connection when Wintun is available. After a network interruption, Weave retries at increasing intervals up to 60 seconds. **Disconnect** stops retries for the current run. Turn off **Auto-reconnect** to prevent a connection on the next launch.
+With **Auto-reconnect** on, opening Weave as administrator starts a saved connection when Wintun is available. After a network interruption, Weave retries at increasing intervals up to 60 seconds. Select **Cancel** during an attempt or **Disconnect** in the title bar while connected to stop retries for the current run. Turn off **Auto-reconnect** in **Settings** to prevent a connection on the next launch.
 
 Closing the window leaves Weave in the tray. Select **Quit** in the tray menu to disconnect and exit.
 
