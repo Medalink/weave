@@ -3979,7 +3979,7 @@ dependencies = [
 
 [[package]]
 name = "weave"
-version = "1.0.0-beta.2"
+version = "1.0.1-beta"
 dependencies = [
  "fleet-updater",
  "keyring",

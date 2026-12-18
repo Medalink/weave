@@ -1,13 +1,13 @@
-export const version = "0.1.0";
+export const version = "0.2.0";
 
 const number = "(0|[1-9][0-9]*)";
-const versionPattern = new RegExp(`^${number}[.]${number}[.]${number}(?:-(dev|beta)(?:[.]${number})?)?$`);
+const versionPattern = new RegExp(`^${number}[.]${number}[.]${number}(?:-(dev|beta))?$`);
 
 function order(version) {
   const match = typeof version === "string" && version.match(versionPattern);
-  if (!match) throw new Error(`Invalid version ${version}. Use 1.2.3, 1.2.3-beta.1 or 0.0.0-dev.`);
-  const [, major, minor, patch, channel, build] = match;
-  return [major, minor, patch, channel === "dev" ? 0 : channel === "beta" ? 1 : 2, build ?? -1].map(BigInt);
+  if (!match) throw new Error(`Invalid version ${version}. Use X.Y.Z, X.Y.Z-beta (bump the patch for each beta build, never -beta.N) or 0.0.0-dev.`);
+  const [, major, minor, patch, channel] = match;
+  return [major, minor, patch, channel === "dev" ? 0 : channel === "beta" ? 1 : 2].map(BigInt);
 }
 
 export function compareVersions(left, right) {

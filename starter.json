@@ -9,10 +9,10 @@
   "packages": {
     "app-releases": {
       "package": "@medalink/app-releases",
-      "version": "0.1.0",
-      "commit": "3c465d45bc775c651eb3b60a46929ac137f23e3a",
+      "version": "0.2.0",
+      "commit": "33b04dee04caa4be1723b6d9d234e7815146eb6e",
       "files": {
-        "index.mjs": "539916828f92e813f7d49390a1c7c95fa85a1e2428ce39812b61be35751de9a5"
+        "index.mjs": "2719ef6bb0b7d6d84cf09552bac81991950fbe5f714870b3392b058cdfca1716"
       }
     }
   },
