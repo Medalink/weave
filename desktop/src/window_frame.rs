@@ -15,6 +15,13 @@ const MAIN: &str = "main";
 const WRITE_INTERVAL: Duration = Duration::from_millis(400);
 const REVEAL_FALLBACK: Duration = Duration::from_millis(500);
 const INK_950: Color = Color(0x0a, 0x0a, 0x0b, 0xff);
+const LEAN_SOFTWARE_BROWSER_ARGS: &str = concat!(
+    "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection",
+    " --disable-gpu --in-process-gpu --renderer-process-limit=1",
+    " --js-flags=--optimize-for-size --disable-extensions --disable-background-networking",
+    " --disable-sync --disable-component-update --disable-default-apps",
+    " --disable-domain-reliability --disable-client-side-phishing-detection --no-pings",
+);
 
 static BUILDING_MAIN: AtomicBool = AtomicBool::new(false);
 
@@ -376,6 +383,7 @@ fn build_main(app: &AppHandle) -> tauri::Result<()> {
         .decorations(false)
         .visible(false)
         .background_color(INK_950)
+        .additional_browser_args(LEAN_SOFTWARE_BROWSER_ARGS)
         .on_page_load(move |view, page| {
             if matches!(page.event(), PageLoadEvent::Finished)
                 && !on_load.swap(true, Ordering::AcqRel)
