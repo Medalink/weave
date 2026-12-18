@@ -6,3 +6,4 @@ desktop/gen/
 .env.*
 *.key
 *.pem
+release.local.json
